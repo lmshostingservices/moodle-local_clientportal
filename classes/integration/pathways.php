@@ -37,6 +37,25 @@ class pathways {
     protected static ?bool $available = null;
 
     /**
+     * Full name of a Training Pathways table.
+     *
+     * Training Pathways 1.1.1 renamed its tables from local_tp_* to local_trainingpathways_*;
+     * older installs keep the old names.
+     *
+     * @param string $name Table name without its prefix, e.g. 'assignments'.
+     * @return string
+     */
+    private static function tp(string $name): string {
+        global $DB;
+        static $prefix = null;
+        if ($prefix === null) {
+            $prefix = $DB->get_manager()->table_exists('local_trainingpathways_assignments') ?
+                'local_trainingpathways_' : 'local_tp_';
+        }
+        return $prefix . $name;
+    }
+
+    /**
      * Is Training Pathways installed with client support?
      *
      * @return bool
@@ -46,8 +65,8 @@ class pathways {
         if (self::$available === null) {
             $dir = \core_component::get_component_directory('local_trainingpathways');
             self::$available = false;
-            if ($dir && file_exists($dir . '/lib.php') && $DB->get_manager()->table_exists('local_tp_pathways')) {
-                self::$available = isset($DB->get_columns('local_tp_pathways')['clientid']);
+            if ($dir && file_exists($dir . '/lib.php') && $DB->get_manager()->table_exists(self::tp('pathways'))) {
+                self::$available = isset($DB->get_columns(self::tp('pathways'))['clientid']);
                 if (self::$available) {
                     require_once($CFG->dirroot . '/local/trainingpathways/lib.php');
                 }
@@ -72,7 +91,7 @@ class pathways {
     public static function all(scope $scope): array {
         global $DB;
         $pathways = $DB->get_records_select(
-            'local_tp_pathways',
+            self::tp('pathways'),
             "status = 'active' AND (clientid = 0 OR clientid = :client)",
             ['client' => $scope->id()],
             'sortorder, name'
@@ -84,14 +103,14 @@ class pathways {
             $p->stages = [];
         }
         [$in, $params] = $DB->get_in_or_equal(array_keys($pathways), SQL_PARAMS_NAMED, 'pw');
-        $stages = $DB->get_records_select('local_tp_stages', "pathwayid $in", $params, 'sortorder, id');
+        $stages = $DB->get_records_select(self::tp('stages'), "pathwayid $in", $params, 'sortorder, id');
         foreach ($stages as $s) {
             $s->tasks = [];
             $pathways[$s->pathwayid]->stages[$s->id] = $s;
         }
         if ($stages) {
             [$sin, $sparams] = $DB->get_in_or_equal(array_keys($stages), SQL_PARAMS_NAMED, 'st');
-            foreach ($DB->get_records_select('local_tp_tasks', "stageid $sin", $sparams, 'sortorder, id') as $t) {
+            foreach ($DB->get_records_select(self::tp('tasks'), "stageid $sin", $sparams, 'sortorder, id') as $t) {
                 $stage = $stages[$t->stageid];
                 $pathways[$stage->pathwayid]->stages[$stage->id]->tasks[$t->id] = $t;
             }
@@ -128,7 +147,7 @@ class pathways {
         }
         $rows = $DB->get_records_sql(
             "SELECT a.*
-               FROM {local_tp_assignments} a
+               FROM {" . self::tp('assignments') . "} a
                JOIN {user} u ON u.id = a.userid
                $join
               WHERE $where AND a.pathwayid $pin AND a.status IN ('active', 'completed') $limit
@@ -140,7 +159,13 @@ class pathways {
         }
         [$ain, $aparams] = $DB->get_in_or_equal(array_keys($rows), SQL_PARAMS_NAMED, 'paa');
         $done = [];
-        $rs = $DB->get_recordset_select('local_tp_progress', "assignmentid $ain", $aparams, '', 'id, assignmentid, taskid, status');
+        $rs = $DB->get_recordset_select(
+            self::tp('progress'),
+            "assignmentid $ain",
+            $aparams,
+            '',
+            'id, assignmentid, taskid, status'
+        );
         foreach ($rs as $p) {
             $done[(int)$p->assignmentid][(int)$p->taskid] = $p->status;
         }
@@ -208,7 +233,7 @@ class pathways {
         $lock = self::lock('allocate_' . $pathwayid . '_' . $userid);
         try {
             $existing = $DB->get_record(
-                'local_tp_assignments',
+                self::tp('assignments'),
                 ['pathwayid' => $pathwayid, 'userid' => $userid, 'status' => 'active'],
                 'id',
                 IGNORE_MULTIPLE
@@ -216,7 +241,7 @@ class pathways {
             if ($existing) {
                 return (int)$existing->id;
             }
-            $assignmentid = (int)$DB->insert_record('local_tp_assignments', (object)[
+            $assignmentid = (int)$DB->insert_record(self::tp('assignments'), (object)[
                 'pathwayid' => $pathwayid, 'userid' => $userid, 'assignedby' => (int)$USER->id,
                 'timeassigned' => time(), 'targetdate' => $targetdate ?: null, 'status' => 'active',
                 'timemodified' => time(),
@@ -272,7 +297,7 @@ class pathways {
         if (!$scope->is_manager() || !self::signoff_allowed()) {
             throw new moodle_exception('error_managersonly', 'local_clientportal');
         }
-        $assignment = $DB->get_record('local_tp_assignments', ['id' => $assignmentid], '*', MUST_EXIST);
+        $assignment = $DB->get_record(self::tp('assignments'), ['id' => $assignmentid], '*', MUST_EXIST);
         $scope->require_learner((int)$assignment->userid);
         $pathways = self::all($scope);
         $pathway = $pathways[$assignment->pathwayid] ?? null;
@@ -289,7 +314,7 @@ class pathways {
         $lock = self::lock('assignment_' . $assignmentid);
         try {
             $transaction = $DB->start_delegated_transaction();
-            $assignment = $DB->get_record('local_tp_assignments', ['id' => $assignmentid], '*', MUST_EXIST);
+            $assignment = $DB->get_record(self::tp('assignments'), ['id' => $assignmentid], '*', MUST_EXIST);
             if ($assignment->status !== 'active') {
                 throw new moodle_exception('error_badsignoff', 'local_clientportal');
             }
@@ -297,15 +322,15 @@ class pathways {
                 'assignmentid' => $assignmentid, 'taskid' => $taskid, 'userid' => $assignment->userid,
                 'status' => 'complete', 'signedoffby' => (int)$USER->id, 'timemodified' => time(),
             ];
-            if ($existing = $DB->get_record('local_tp_progress', ['assignmentid' => $assignmentid, 'taskid' => $taskid])) {
+            if ($existing = $DB->get_record(self::tp('progress'), ['assignmentid' => $assignmentid, 'taskid' => $taskid])) {
                 $record->id = $existing->id;
-                $DB->update_record('local_tp_progress', $record);
+                $DB->update_record(self::tp('progress'), $record);
             } else {
-                $DB->insert_record('local_tp_progress', $record);
+                $DB->insert_record(self::tp('progress'), $record);
             }
             $progress = local_trainingpathways_assignment_progress($assignmentid);
             if ($progress['total'] > 0 && $progress['complete'] === $progress['total']) {
-                $DB->update_record('local_tp_assignments', (object)[
+                $DB->update_record(self::tp('assignments'), (object)[
                     'id' => $assignmentid, 'status' => 'completed', 'timemodified' => time(),
                 ]);
             }

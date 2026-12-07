@@ -37,6 +37,18 @@ use local_clientportal\integration\pathways;
  */
 final class integration_test extends \advanced_testcase {
     /**
+     * Training Pathways table name, old (local_tp_*) or new (local_trainingpathways_*).
+     *
+     * @param string $name Table name without its prefix.
+     * @return string
+     */
+    private function tp(string $name): string {
+        global $DB;
+        return ($DB->get_manager()->table_exists('local_trainingpathways_assignments') ?
+            'local_trainingpathways_' : 'local_tp_') . $name;
+    }
+
+    /**
      * Two clients, a manager, a representative, learners and the definitions they can use.
      *
      * @return array
@@ -82,18 +94,18 @@ final class integration_test extends \advanced_testcase {
             $DB->insert_record(matrix::t('local_tm_pos_comps'), (object)['positionid' => $pos, 'competencyid' => $comps[$i],
                 'mandatory' => 1, 'timecreated' => $now]);
         }
-        $pathway = $DB->insert_record('local_tp_pathways', (object)['name' => 'BHP induction', 'description' => '',
+        $pathway = $DB->insert_record($this->tp('pathways'), (object)['name' => 'BHP induction', 'description' => '',
             'sequential' => 1, 'colour' => 'blue', 'status' => 'active', 'sortorder' => 0, 'timecreated' => $now,
             'timemodified' => $now, 'createdby' => 2, 'clientid' => $bhp]);
-        $riopathway = $DB->insert_record('local_tp_pathways', (object)['name' => 'Rio induction', 'description' => '',
+        $riopathway = $DB->insert_record($this->tp('pathways'), (object)['name' => 'Rio induction', 'description' => '',
             'sequential' => 1, 'colour' => 'blue', 'status' => 'active', 'sortorder' => 0, 'timecreated' => $now,
             'timemodified' => $now, 'createdby' => 2, 'clientid' => $rio]);
-        $stage = $DB->insert_record('local_tp_stages', (object)['pathwayid' => $pathway, 'name' => 'Week 1',
+        $stage = $DB->insert_record($this->tp('stages'), (object)['pathwayid' => $pathway, 'name' => 'Week 1',
             'description' => '', 'sortorder' => 1, 'timecreated' => $now]);
-        $coursetask = $DB->insert_record('local_tp_tasks', (object)['stageid' => $stage, 'name' => 'Course',
+        $coursetask = $DB->insert_record($this->tp('tasks'), (object)['stageid' => $stage, 'name' => 'Course',
             'description' => '', 'tasktype' => 'course', 'courseid' => $course1->id, 'required' => 1, 'sortorder' => 1,
             'timecreated' => $now]);
-        $signoff = $DB->insert_record('local_tp_tasks', (object)['stageid' => $stage, 'name' => 'Site walk',
+        $signoff = $DB->insert_record($this->tp('tasks'), (object)['stageid' => $stage, 'name' => 'Site walk',
             'description' => '', 'tasktype' => 'signoff', 'courseid' => null, 'required' => 1, 'sortorder' => 2,
             'timecreated' => $now]);
         return compact(
@@ -201,7 +213,7 @@ final class integration_test extends \advanced_testcase {
         $progress = pathways::sign_off($scope, $id, $d['signoff']);
         $this->assertSame(50, $progress['percent']);
         $this->assertEquals($d['mgr']->id, $DB->get_field(
-            'local_tp_progress',
+            $this->tp('progress'),
             'signedoffby',
             ['assignmentid' => $id, 'taskid' => $d['signoff']]
         ));

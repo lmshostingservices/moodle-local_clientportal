@@ -2,6 +2,12 @@
 
 All notable changes to the Client portal (local_clientportal) are listed here.
 
+## [v2.4.2] - 2026-12-07
+
+### Fixed
+- Training pathways in the portal keep working with Training Pathways 1.1.1 and later, which renamed
+  its database tables. Older Training Pathways versions keep working too. Nothing to do after upgrading.
+
 ## [v2.4.1] - 2026-12-07
 
 ### Fixed
