@@ -173,14 +173,27 @@ class branding {
             $css .= "\nbody.ll-login .ll-auth-brand{background-color:{$primary};}" .
                 "\nbody.ll-login .loginform a{color:{$primary};}";
         }
-        $logo = !empty($client->branding->logourl)
-            ? \local_cohortbranding\manager::validate_url((string)$client->branding->logourl) : '';
+        $logo = $client->branding ? self::logo_url($client->branding) : '';
         if ($logo) {
             $url = self::css_string($logo);
             $css .= "\nbody.ll-login .ll-auth-logo img,body.ll-login .loginform img.img-fluid{content:url({$url});" .
                 "object-fit:contain;}";
         }
         return $css;
+    }
+
+    /**
+     * The client's logo: the uploaded file (Cohort Branding 1.4.4 or later), else the logo URL.
+     *
+     * @param \stdClass $branding Cohort Branding record
+     * @return string
+     */
+    private static function logo_url(\stdClass $branding): string {
+        $manager = '\\local_cohortbranding\\manager';
+        if (method_exists($manager, 'get_logo_url')) {
+            return (string)$manager::get_logo_url($branding);
+        }
+        return !empty($branding->logourl) ? (string)$manager::validate_url((string)$branding->logourl) : '';
     }
 
     /**
@@ -208,8 +221,8 @@ class branding {
             return;
         }
         $logo = '';
-        if ($client->branding && !empty($client->branding->logourl)) {
-            $url = \local_cohortbranding\manager::validate_url((string)$client->branding->logourl);
+        if ($client->branding) {
+            $url = self::logo_url($client->branding);
             if ($url) {
                 $logo = html_writer::empty_tag('img', ['src' => $url, 'alt' => '', 'class' => 'cport-loginbrand-logo']);
             }

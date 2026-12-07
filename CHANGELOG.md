@@ -2,6 +2,14 @@
 
 All notable changes to the Client portal (local_clientportal) are listed here.
 
+## [v2.4.1] - 2026-12-07
+
+### Fixed
+- A client's sign-in page shows the logo uploaded in Cohort Branding (1.4.4 or later). It only looked at the older Logo URL box, so an uploaded logo was missing from the sign-in page.
+
+### Upgrade notes
+- Nothing to do. Pairs with Cohort Branding 1.4.5, which lets the sign-in page load an uploaded logo before anyone has signed in.
+
 ## [v2.4.0] - 2026-11-25
 
 ### Added
