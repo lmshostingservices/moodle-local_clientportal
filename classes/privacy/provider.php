@@ -88,6 +88,31 @@ class provider implements
             'grade' => 'privacy:metadata:cdue:grade',
             'history' => 'privacy:metadata:cdue:history',
         ], 'privacy:metadata:cdue');
+        $collection->add_database_table('local_clientportal_procack', [
+            'userid' => 'privacy:metadata:procack:userid',
+            'procedureid' => 'privacy:metadata:procack:procedureid',
+            'versionid' => 'privacy:metadata:procack:versionid',
+            'timeacknowledged' => 'privacy:metadata:procack:timeacknowledged',
+            'secondsonpage' => 'privacy:metadata:procack:secondsonpage',
+            'ip' => 'privacy:metadata:procack:ip',
+        ], 'privacy:metadata:procack');
+        $collection->add_database_table('local_clientportal_ticket', [
+            'userid' => 'privacy:metadata:ticket:userid',
+            'number' => 'privacy:metadata:ticket:number',
+            'issuer' => 'privacy:metadata:ticket:issuer',
+            'classes' => 'privacy:metadata:ticket:classes',
+            'issuedate' => 'privacy:metadata:ticket:issuedate',
+            'expirydate' => 'privacy:metadata:ticket:expirydate',
+            'status' => 'privacy:metadata:ticket:status',
+            'verifiedby' => 'privacy:metadata:ticket:verifiedby',
+            'note' => 'privacy:metadata:ticket:note',
+        ], 'privacy:metadata:ticket');
+        $collection->add_database_table('local_clientportal_tblock', [
+            'userid' => 'privacy:metadata:tblock:userid',
+            'courseid' => 'privacy:metadata:tblock:courseid',
+            'timeblocked' => 'privacy:metadata:tblock:timeblocked',
+        ], 'privacy:metadata:tblock');
+        $collection->add_subsystem_link('core_files', [], 'privacy:metadata:core_files');
         $collection->add_external_location_link('xero', [
             'clientname' => 'privacy:metadata:xero:clientname',
             'usage' => 'privacy:metadata:xero:usage',
@@ -109,6 +134,8 @@ class provider implements
             $DB->record_exists('local_clientportal_usage', ['userid' => $userid]) ||
             $DB->record_exists('local_clientportal_main', ['userid' => $userid]) ||
             $DB->record_exists('local_clientportal_cdue', ['userid' => $userid]) ||
+            $DB->record_exists('local_clientportal_procack', ['userid' => $userid]) ||
+            $DB->record_exists('local_clientportal_ticket', ['userid' => $userid]) ||
             $DB->record_exists_select('local_clientportal_log', 'userid = ? OR relateduserid = ?', [$userid, $userid]);
     }
 
@@ -142,6 +169,8 @@ class provider implements
         $userlist->add_from_sql('userid', 'SELECT userid FROM {local_clientportal_usage} WHERE userid > 0', []);
         $userlist->add_from_sql('userid', 'SELECT userid FROM {local_clientportal_main}', []);
         $userlist->add_from_sql('userid', 'SELECT userid FROM {local_clientportal_cdue}', []);
+        $userlist->add_from_sql('userid', 'SELECT userid FROM {local_clientportal_procack}', []);
+        $userlist->add_from_sql('userid', 'SELECT userid FROM {local_clientportal_ticket}', []);
         $userlist->add_from_sql('relateduserid', 'SELECT relateduserid FROM {local_clientportal_log}
                                                   WHERE relateduserid IS NOT NULL', []);
     }
@@ -201,10 +230,55 @@ class provider implements
                 'grade' => (string)$d->grade,
                 'cleared' => (string)$d->history,
             ], array_values($DB->get_records('local_clientportal_cdue', ['userid' => $userid], 'courseid, cycle')));
+            $acks = array_map(fn($a) => [
+                'client' => $clients[$a->clientid] ?? '',
+                'procedure' => format_string($a->title),
+                'version' => $a->version,
+                'acknowledged' => transform::datetime($a->timeacknowledged),
+                'secondsonpage' => (int)$a->secondsonpage,
+                'fileopened' => transform::yesno($a->fileopened),
+                'ip' => (string)$a->ip,
+            ], array_values($DB->get_records_sql(
+                'SELECT a.*, p.title, v.version FROM {local_clientportal_procack} a
+                   JOIN {local_clientportal_proc} p ON p.id = a.procedureid
+                   JOIN {local_clientportal_procver} v ON v.id = a.versionid
+                  WHERE a.userid = ? ORDER BY a.timeacknowledged',
+                [$userid]
+            )));
+            $ticketrows = $DB->get_records_sql(
+                'SELECT t.*, tt.name AS typename FROM {local_clientportal_ticket} t
+                   JOIN {local_clientportal_tickettype} tt ON tt.id = t.typeid
+                  WHERE t.userid = ? ORDER BY t.timecreated',
+                [$userid]
+            );
+            $tickets = [];
+            foreach ($ticketrows as $t) {
+                $tickets[] = [
+                    'client' => $clients[$t->clientid] ?? '',
+                    'type' => format_string($t->typename),
+                    'number' => (string)$t->number,
+                    'issuer' => (string)$t->issuer,
+                    'classes' => (string)$t->classes,
+                    'state' => (string)$t->state,
+                    'issued' => $t->issuedate ? transform::date($t->issuedate) : '',
+                    'expires' => $t->expirydate ? transform::date($t->expirydate) : '',
+                    'status' => $t->status,
+                    'checked' => $t->timeverified ? transform::datetime($t->timeverified) : '',
+                    'reason' => (string)$t->rejectreason,
+                    'note' => (string)$t->note,
+                    'added' => transform::datetime($t->timecreated),
+                ];
+                writer::with_context($context)->export_area_files(array_merge($sub, [get_string(
+                    'ctab_tickets',
+                    'local_clientportal'
+                ), $t->id]), 'local_clientportal', 'ticketproof', (int)$t->id);
+            }
             $main = $DB->get_field('local_clientportal_main', 'clientid', ['userid' => $userid]);
             writer::with_context($context)->export_data($sub, (object)[
                 'mainclient' => $main ? ($clients[$main] ?? '') : '',
                 'requiredtraining' => $required,
+                'procedureacknowledgements' => $acks,
+                'licencesandtickets' => $tickets,
                 'usage' => $usage,
                 'staff' => $staff,
                 'ownedenrolments' => $owned,
@@ -230,6 +304,10 @@ class provider implements
         $DB->delete_records('local_clientportal_log');
         $DB->delete_records('local_clientportal_main');
         $DB->delete_records('local_clientportal_cdue');
+        $DB->delete_records('local_clientportal_procack');
+        $DB->delete_records('local_clientportal_tblock');
+        $DB->delete_records('local_clientportal_ticket');
+        get_file_storage()->delete_area_files($context->id, 'local_clientportal', 'ticketproof');
         $DB->set_field('local_clientportal_usage', 'userid', 0);
     }
 
@@ -273,6 +351,15 @@ class provider implements
         $DB->delete_records_select('local_clientportal_groupmem', "userid $in", $params);
         $DB->delete_records_select('local_clientportal_main', "userid $in", $params);
         $DB->delete_records_select('local_clientportal_cdue', "userid $in", $params);
+        // Acknowledgements are the client's audit proof; the privacy request removes them all the same.
+        $DB->delete_records_select('local_clientportal_procack', "userid $in", $params);
+        $DB->delete_records_select('local_clientportal_tblock', "userid $in", $params);
+        $fs = get_file_storage();
+        $syscontextid = \context_system::instance()->id;
+        foreach ($DB->get_fieldset_select('local_clientportal_ticket', 'id', "userid $in", $params) as $ticketid) {
+            $fs->delete_area_files($syscontextid, 'local_clientportal', 'ticketproof', (int)$ticketid);
+        }
+        $DB->delete_records_select('local_clientportal_ticket', "userid $in", $params);
         $DB->delete_records_select('local_clientportal_log', "userid $in", $params);
         // Usage stays for billing, without the person.
         $DB->set_field_select('local_clientportal_usage', 'userid', 0, "userid $in", $params);

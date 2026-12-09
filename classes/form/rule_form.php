@@ -23,7 +23,8 @@ require_once($CFG->libdir . '/formslib.php');
 /**
  * Create or edit a compliance rule.
  *
- * Custom data: courses (id => name), audiences (kind => [id => name]), competencies (id => name).
+ * Custom data: courses (id => name), procedures (id => name), tickettypes (id => name), audiences (kind => [id => name]),
+ * competencies (id => name).
  *
  * @package    local_clientportal
  * @copyright  2026 LMS Hosting Services
@@ -46,15 +47,58 @@ class rule_form extends \moodleform {
         $mform->addElement('hidden', 'action', 'edit');
         $mform->setType('action', PARAM_ALPHA);
 
+        $procedures = $this->_customdata['procedures'] ?? [];
+        $tickettypes = $this->_customdata['tickettypes'] ?? [];
         $mform->addElement('header', 'whathdr', get_string('rule_what', 'local_clientportal'));
+        $itemtypes = ['course' => get_string('itemtype_course', 'local_clientportal')];
+        if ($procedures) {
+            $itemtypes['procedure'] = get_string('itemtype_procedure', 'local_clientportal');
+        }
+        if ($tickettypes) {
+            $itemtypes['ticket'] = get_string('itemtype_ticket', 'local_clientportal');
+        }
+        if (count($itemtypes) > 1) {
+            $mform->addElement('select', 'itemtype', get_string('rule_itemtype', 'local_clientportal'), $itemtypes);
+            $mform->addHelpButton('itemtype', 'rule_itemtype', 'local_clientportal');
+        } else {
+            $mform->addElement('hidden', 'itemtype', 'course');
+            $mform->setType('itemtype', PARAM_ALPHA);
+        }
         $mform->addElement(
             'select',
             'courseid',
             get_string('rule_course', 'local_clientportal'),
             ['' => get_string('choosedots')] + $courses
         );
-        $mform->addRule('courseid', null, 'required', null, 'client');
         $mform->addHelpButton('courseid', 'rule_course', 'local_clientportal');
+        $mform->hideIf('courseid', 'itemtype', 'neq', 'course');
+        if ($procedures) {
+            $mform->addElement(
+                'select',
+                'procedureid',
+                get_string('rule_procedure', 'local_clientportal'),
+                ['' => get_string('choosedots')] + $procedures
+            );
+            $mform->hideIf('procedureid', 'itemtype', 'neq', 'procedure');
+        }
+        if ($tickettypes) {
+            $mform->addElement(
+                'select',
+                'tickettypeid',
+                get_string('rule_tickettype', 'local_clientportal'),
+                ['' => get_string('choosedots')] + $tickettypes
+            );
+            $mform->hideIf('tickettypeid', 'itemtype', 'neq', 'ticket');
+            $mform->addElement(
+                'textarea',
+                'ticketclasses',
+                get_string('rule_ticketclasses', 'local_clientportal'),
+                ['rows' => 3, 'cols' => 50]
+            );
+            $mform->setType('ticketclasses', PARAM_TEXT);
+            $mform->addHelpButton('ticketclasses', 'rule_ticketclasses', 'local_clientportal');
+            $mform->hideIf('ticketclasses', 'itemtype', 'neq', 'ticket');
+        }
 
         $kinds = ['all' => get_string('rule_audience_all', 'local_clientportal')];
         foreach (['group', 'department', 'position'] as $kind) {
@@ -106,6 +150,9 @@ class rule_form extends \moodleform {
         $mform->setDefault('leaddays', 30);
         $mform->addHelpButton('leaddays', 'rule_leaddays', 'local_clientportal');
         $mform->hideIf('leaddays', 'recurunit', 'eq', 'none');
+        $mform->hideIf('recurunit', 'itemtype', 'eq', 'ticket');
+        $mform->hideIf('recurvalue', 'itemtype', 'eq', 'ticket');
+        $mform->hideIf('leaddays', 'itemtype', 'eq', 'ticket');
 
         $mform->addElement('header', 'remindhdr', get_string('rule_remindersheader', 'local_clientportal'));
         $mform->setExpanded('remindhdr');
@@ -155,6 +202,11 @@ class rule_form extends \moodleform {
      */
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
+        $type = $data['itemtype'] ?? 'course';
+        $field = ['course' => 'courseid', 'procedure' => 'procedureid', 'ticket' => 'tickettypeid'][$type] ?? 'courseid';
+        if (empty($data[$field])) {
+            $errors[$field] = get_string('required');
+        }
         if (($data['duetype'] ?? 'days') === 'days' && ((int)$data['duedays'] < 0 || (int)$data['duedays'] > 3650)) {
             $errors['duedays'] = get_string('rule_err_days', 'local_clientportal');
         }

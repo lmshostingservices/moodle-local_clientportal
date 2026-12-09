@@ -165,6 +165,78 @@ if ($hassiteconfig || has_capability('local/clientportal:manageclients', context
             0
         ));
 
+        // Procedures and licences and tickets (2.5). Each client can override the ones marked on its Compliance > Settings.
+        $settings->add(new admin_setting_heading(
+            'local_clientportal/proctickethdr',
+            get_string('set_heading', 'local_clientportal'),
+            get_string('set_heading_desc', 'local_clientportal')
+        ));
+        foreach (['enableprocedures', 'enabletickets'] as $name) {
+            $settings->add(new admin_setting_configcheckbox(
+                'local_clientportal/' . $name,
+                get_string('set_' . $name, 'local_clientportal'),
+                get_string('set_' . $name . '_desc', 'local_clientportal'),
+                1
+            ));
+        }
+        $settings->add(new admin_setting_configselect(
+            'local_clientportal/procedurecontent',
+            get_string('set_procedurecontent', 'local_clientportal'),
+            get_string('set_procedurecontent_desc', 'local_clientportal'),
+            'both',
+            ['both' => get_string('set_content_both', 'local_clientportal'),
+                'file' => get_string('set_content_file', 'local_clientportal'),
+                'editor' => get_string('set_content_editor', 'local_clientportal')]
+        ));
+        $settings->add(new admin_setting_configtextarea(
+            'local_clientportal/ackwording',
+            get_string('set_ackwording', 'local_clientportal'),
+            get_string('set_ackwording_desc', 'local_clientportal'),
+            '',
+            PARAM_TEXT,
+            60,
+            2
+        ));
+        $settings->add(new admin_setting_configselect(
+            'local_clientportal/ticketverification',
+            get_string('set_ticketverification', 'local_clientportal'),
+            get_string('set_ticketverification_desc', 'local_clientportal'),
+            'required',
+            ['required' => get_string('set_verify_required', 'local_clientportal'),
+                'selfdeclared' => get_string('set_verify_selfdeclared', 'local_clientportal')]
+        ));
+        $settings->add(new admin_setting_configcheckbox(
+            'local_clientportal/repscanverify',
+            get_string('set_repscanverify', 'local_clientportal'),
+            get_string('set_repscanverify_desc', 'local_clientportal'),
+            0
+        ));
+        foreach (['repscanaddtickets', 'learnerscanaddtickets'] as $name) {
+            $settings->add(new admin_setting_configcheckbox(
+                'local_clientportal/' . $name,
+                get_string('set_' . $name, 'local_clientportal'),
+                get_string('set_' . $name . '_desc', 'local_clientportal'),
+                1
+            ));
+        }
+        $settings->add(new admin_setting_configselect(
+            'local_clientportal/startertickets',
+            get_string('set_startertickets', 'local_clientportal'),
+            get_string('set_startertickets_desc', 'local_clientportal'),
+            'ready',
+            ['off' => get_string('set_starters_off', 'local_clientportal'),
+                'ready' => get_string('set_starters_ready', 'local_clientportal'),
+                'on' => get_string('set_starters_on', 'local_clientportal')]
+        ));
+        $settings->add(new admin_setting_configtext(
+            'local_clientportal/ticketproofmaxsize',
+            get_string('set_ticketproofmaxsize', 'local_clientportal'),
+            get_string('set_ticketproofmaxsize_desc', 'local_clientportal'),
+            10,
+            PARAM_INT,
+            5
+        ));
+
         $settings->add(new admin_setting_heading(
             'local_clientportal/billinghdr',
             get_string('billingsettings', 'local_clientportal'),

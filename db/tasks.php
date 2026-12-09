@@ -61,4 +61,22 @@ $tasks = [
         'month' => '*',
         'dayofweek' => '*',
     ],
+    [
+        'classname' => '\local_clientportal\task\ticket_expiry',
+        'blocking' => 0,
+        'minute' => '10',
+        'hour' => '6',
+        'day' => '*',
+        'month' => '*',
+        'dayofweek' => '*',
+    ],
+    [
+        'classname' => '\local_clientportal\task\procedure_review',
+        'blocking' => 0,
+        'minute' => '25',
+        'hour' => '6',
+        'day' => '*',
+        'month' => '*',
+        'dayofweek' => '*',
+    ],
 ];

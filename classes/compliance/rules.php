@@ -32,10 +32,10 @@ use stdClass;
  */
 class rules {
     /** @var string[] who a rule applies to */
-    const AUDIENCES = ['all', 'group', 'department', 'position'];
+    public const AUDIENCES = ['all', 'group', 'department', 'position'];
 
     /** @var string[] how a rule repeats */
-    const RECUR = ['none', 'days', 'months', 'yearly'];
+    public const RECUR = ['none', 'days', 'months', 'yearly'];
 
     /**
      * Every rule of a client.
@@ -45,14 +45,17 @@ class rules {
      */
     public static function all(scope $scope): array {
         global $DB;
-        return $DB->get_records_sql(
-            "SELECT r.*, c.fullname AS coursename
-               FROM {local_clientportal_crule} r
-               JOIN {course} c ON c.id = r.courseid
-              WHERE r.clientid = :clientid
-           ORDER BY c.fullname, r.id",
-            ['clientid' => $scope->id()]
-        );
+        $rules = $DB->get_records('local_clientportal_crule', ['clientid' => $scope->id()], 'id');
+        foreach ($rules as $id => $rule) {
+            $rule->coursename = items::name($rule);
+            if ($rule->itemtype === 'course' && !$DB->record_exists('course', ['id' => $rule->courseid])) {
+                unset($rules[$id]);
+            }
+        }
+        $order = array_flip(items::TYPES);
+        uasort($rules, fn($a, $b) => [$order[$a->itemtype] ?? 0, \core_text::strtolower($a->coursename), $a->id]
+            <=> [$order[$b->itemtype] ?? 0, \core_text::strtolower($b->coursename), $b->id]);
+        return $rules;
     }
 
     /**
@@ -99,6 +102,38 @@ class rules {
     }
 
     /**
+     * Procedures a rule can require: the client's own and shared ones, published.
+     *
+     * @param scope $scope
+     * @return string[] id => title
+     */
+    public static function procedure_options(scope $scope): array {
+        $out = [];
+        foreach (\local_clientportal\procedures\library::all($scope, true) as $p) {
+            $out[(int)$p->id] = format_string($p->title) . ($p->code ? ' (' . s($p->code) . ')' : '');
+        }
+        return $out;
+    }
+
+    /**
+     * Does any switched-on rule ask for this ticket type of this learner? Training Matrix uses this to leave reminders
+     * to the portal.
+     *
+     * @param int $userid
+     * @param int $typeid
+     * @return bool
+     */
+    public static function covers_ticket(int $userid, int $typeid): bool {
+        global $DB;
+        return $DB->record_exists_sql(
+            "SELECT 1 FROM {local_clientportal_cdue} d
+               JOIN {local_clientportal_crule} r ON r.id = d.ruleid AND r.enabled = 1
+              WHERE d.userid = ? AND d.itemtype = 'ticket' AND d.itemid = ? AND d.status <> 'cancelled'",
+            [$userid, $typeid]
+        );
+    }
+
+    /**
      * Choices for each kind of audience.
      *
      * @param scope $scope
@@ -127,8 +162,27 @@ class rules {
      */
     public static function save(scope $scope, stdClass $data): int {
         global $DB, $USER;
-        if (!isset(self::course_options($scope)[(int)$data->courseid])) {
+        $itemtype = in_array($data->itemtype ?? 'course', items::TYPES, true) ? ($data->itemtype ?? 'course') : 'course';
+        $itemid = 0;
+        if ($itemtype === 'procedure') {
+            $itemid = (int)($data->procedureid ?? $data->itemid ?? 0);
+            if (!isset(self::procedure_options($scope)[$itemid])) {
+                throw new moodle_exception('error_noprocedure', 'local_clientportal');
+            }
+            $data->courseid = 0;
+        } else if ($itemtype === 'ticket') {
+            $itemid = (int)($data->tickettypeid ?? $data->itemid ?? 0);
+            if (!isset(\local_clientportal\tickets\types::options($scope)[$itemid])) {
+                throw new moodle_exception('error_notickettype', 'local_clientportal');
+            }
+            $data->courseid = 0;
+            $data->recurunit = 'none';
+        } else if (!isset(self::course_options($scope)[(int)$data->courseid])) {
             throw new moodle_exception('error_notyourcourse', 'local_clientportal');
+        }
+        $classes = $data->ticketclasses ?? '';
+        if (is_array($classes)) {
+            $classes = implode("\n", $classes);
         }
         $audience = in_array($data->audience ?? 'all', self::AUDIENCES, true) ? $data->audience : 'all';
         $audienceid = $audience === 'all' ? 0 : (int)($data->{'audience_' . $audience} ?? $data->audienceid ?? 0);
@@ -139,6 +193,9 @@ class rules {
         $now = time();
         $record = (object)[
             'clientid' => $scope->id(),
+            'itemtype' => $itemtype,
+            'itemid' => $itemid,
+            'ticketclasses' => $itemtype === 'ticket' ? \local_clientportal\tickets\types::clean_lines((string)$classes) : null,
             'courseid' => (int)$data->courseid,
             'audience' => $audience,
             'audienceid' => $audienceid,
@@ -163,8 +220,8 @@ class rules {
             $old = self::get($scope, (int)$data->id);
             $record->id = $old->id;
             $DB->update_record('local_clientportal_crule', $record);
-            if ((int)$old->courseid !== $record->courseid) {
-                // A different course starts again: open cycles for the old course end.
+            if (items::key($old) !== items::key($record)) {
+                // A different item starts again: open cycles for the old one end.
                 $DB->set_field_select(
                     'local_clientportal_cdue',
                     'status',
@@ -173,13 +230,14 @@ class rules {
                     [$record->id]
                 );
             }
-            manager::log($scope->id(), 'rule_updated', null, self::course_name($record->courseid));
+            items::reset_cache();
+            manager::log($scope->id(), 'rule_updated', null, items::name($record));
             return (int)$record->id;
         }
         $record->createdby = (int)$USER->id;
         $record->timecreated = $now;
         $id = (int)$DB->insert_record('local_clientportal_crule', $record);
-        manager::log($scope->id(), 'rule_created', null, self::course_name($record->courseid));
+        manager::log($scope->id(), 'rule_created', null, items::name($record));
         return $id;
     }
 
@@ -194,7 +252,7 @@ class rules {
         $rule = self::get($scope, $ruleid);
         $DB->delete_records('local_clientportal_cdue', ['ruleid' => $rule->id]);
         $DB->delete_records('local_clientportal_crule', ['id' => $rule->id]);
-        manager::log($scope->id(), 'rule_deleted', null, self::course_name((int)$rule->courseid));
+        manager::log($scope->id(), 'rule_deleted', null, items::name($rule));
     }
 
     /**
@@ -343,7 +401,7 @@ class rules {
             "SELECT 1
                FROM {local_clientportal_cdue} d
                JOIN {local_clientportal_crule} r ON r.id = d.ruleid AND r.enabled = 1
-              WHERE d.userid = :userid AND d.courseid = :courseid AND d.status <> 'cancelled'",
+              WHERE d.userid = :userid AND d.courseid = :courseid AND d.itemtype = 'course' AND d.status <> 'cancelled'",
             ['userid' => $userid, 'courseid' => $courseid]
         );
     }

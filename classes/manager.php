@@ -246,7 +246,7 @@ class manager {
     public static function get_members(int $clientid): array {
         global $DB;
         $fields = \core_user\fields::for_name()->with_identity(context_system::instance())->get_sql('u', false, '', '', false);
-        $sql = "SELECT m.id AS memberid, m.role, m.assessor, m.timecreated AS membersince, u.id, u.email, u.lastaccess,
+        $sql = "SELECT m.id AS memberid, m.role, m.assessor, m.verifier, m.timecreated AS membersince, u.id, u.email, u.lastaccess,
                        u.suspended, {$fields->selects}
                   FROM {local_clientportal_member} m
                   JOIN {user} u ON u.id = m.userid AND u.deleted = 0
@@ -398,6 +398,23 @@ class manager {
         $DB->set_field('local_clientportal_member', 'assessor', $assessor ? 1 : 0, ['id' => $member->id]);
         self::log($clientid, $assessor ? 'assessor_added' : 'assessor_removed', $userid);
         courses::sync_roles($clientid);
+    }
+
+    /**
+     * Mark a staff member as a ticket verifier (checks and verifies licences and tickets), or not.
+     *
+     * @param int $clientid
+     * @param int $userid
+     * @param bool $verifier
+     */
+    public static function set_verifier(int $clientid, int $userid, bool $verifier): void {
+        global $DB;
+        $member = $DB->get_record('local_clientportal_member', ['clientid' => $clientid, 'userid' => $userid], '*', MUST_EXIST);
+        if ((bool)$member->verifier === $verifier) {
+            return;
+        }
+        $DB->set_field('local_clientportal_member', 'verifier', $verifier ? 1 : 0, ['id' => $member->id]);
+        self::log($clientid, $verifier ? 'verifier_added' : 'verifier_removed', $userid);
     }
 
     // Groups.

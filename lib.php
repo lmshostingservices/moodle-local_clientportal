@@ -44,3 +44,45 @@ function local_clientportal_after_require_login(
     }
     \local_clientportal\guard::enforce($courseorid);
 }
+
+/**
+ * Serve procedure files and licence or ticket proof.
+ *
+ * Procedure files: staff of the client and learners asked to read it. Ticket proof: the learner, the client's staff
+ * (not trainers unless they verify) and site staff. Proof is never public.
+ *
+ * @param stdClass $course
+ * @param stdClass $cm
+ * @param context $context
+ * @param string $filearea
+ * @param array $args
+ * @param bool $forcedownload
+ * @param array $options
+ * @return bool false when the file is not found
+ */
+function local_clientportal_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
+    require_login(null, false);
+    if ($context->contextlevel !== CONTEXT_SYSTEM) {
+        return false;
+    }
+    $itemid = (int)array_shift($args);
+    if ($filearea === \local_clientportal\procedures\library::FILEAREA) {
+        if (!\local_clientportal\procedures\library::can_download($itemid)) {
+            return false;
+        }
+    } else if ($filearea === \local_clientportal\tickets\tickets::FILEAREA) {
+        if (!\local_clientportal\tickets\tickets::can_view($itemid)) {
+            return false;
+        }
+        $options['cacheability'] = 'private';
+    } else {
+        return false;
+    }
+    $filename = array_pop($args);
+    $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
+    $file = get_file_storage()->get_file($context->id, 'local_clientportal', $filearea, $itemid, $filepath, $filename);
+    if (!$file || $file->is_directory()) {
+        return false;
+    }
+    send_stored_file($file, 0, 0, $forcedownload, $options);
+}

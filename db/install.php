@@ -23,12 +23,13 @@
  */
 
 /**
- * Create the "Client portal user" role.
+ * Create the "Client portal user" role and the shared starter licence and ticket types.
  *
  * @return bool
  */
 function xmldb_local_clientportal_install() {
     \local_clientportal\manager::ensure_role();
     \local_clientportal\courses::ensure_roles();
+    \local_clientportal\tickets\types::install_starters();
     return true;
 }

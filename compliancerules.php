@@ -22,7 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_clientportal\clientsettings;
 use local_clientportal\compliance\engine;
+use local_clientportal\compliance\items;
 use local_clientportal\compliance\rules;
 use local_clientportal\compliance\view;
 use local_clientportal\form\rule_form;
@@ -50,7 +52,7 @@ if ($action === 'delete' && $id) {
     }
     echo ui::header($scope, 'compliance', get_string('rule_delete', 'local_clientportal'));
     echo $OUTPUT->confirm(
-        get_string('rule_deleteconfirm', 'local_clientportal', rules::course_name((int)$rule->courseid)),
+        get_string('rule_deleteconfirm', 'local_clientportal', items::name($rule)),
         $scope->url('/local/clientportal/compliancerules.php', ['action' => 'delete', 'id' => $id, 'confirm' => 1,
             'sesskey' => sesskey()]),
         $listurl
@@ -85,6 +87,8 @@ if ($action === 'edit') {
     }
     $form = new rule_form($listurl->out(false), [
         'courses' => rules::course_options($scope),
+        'procedures' => clientsettings::procedures($scope->client) ? rules::procedure_options($scope) : [],
+        'tickettypes' => clientsettings::tickets($scope->client) ? \local_clientportal\tickets\types::options($scope) : [],
         'audiences' => rules::audience_options($scope),
         'competencies' => $competencies,
     ]);
@@ -93,17 +97,23 @@ if ($action === 'edit') {
     }
     if ($data = $form->get_data()) {
         $ruleid = rules::save($scope, $data);
+        $saved = rules::get($scope, $ruleid);
         if (!empty($data->enabled)) {
             (new engine())->run($scope->id(), $ruleid);
         }
         redirect(
             $scope->url('/local/clientportal/compliancedue.php', ['rule' => $ruleid]),
-            get_string('rule_saved', 'local_clientportal', rules::course_name((int)$data->courseid)),
+            get_string('rule_saved', 'local_clientportal', items::name($saved)),
             null,
             \core\output\notification::NOTIFY_SUCCESS
         );
     }
-    $defaults = ['action' => 'edit', 'client' => $scope->support ? $scope->id() : 0];
+    $defaults = ['action' => 'edit', 'client' => $scope->support ? $scope->id() : 0,
+        'itemtype' => optional_param('itemtype', 'course', PARAM_ALPHA)];
+    $preset = optional_param('item', 0, PARAM_INT);
+    if ($preset) {
+        $defaults[$defaults['itemtype'] === 'ticket' ? 'tickettypeid' : 'procedureid'] = $preset;
+    }
     if ($id) {
         $rule = rules::get($scope, $id);
         $defaults += (array)$rule;
@@ -111,6 +121,11 @@ if ($action === 'edit') {
             $defaults['audience_' . $rule->audience] = $rule->audienceid;
         }
         $defaults['reminders'] = str_replace(',', ', ', $rule->reminders);
+        if ($rule->itemtype === 'procedure') {
+            $defaults['procedureid'] = $rule->itemid;
+        } else if ($rule->itemtype === 'ticket') {
+            $defaults['tickettypeid'] = $rule->itemid;
+        }
         if (!$rule->duedate) {
             unset($defaults['duedate']);
         }
@@ -146,7 +161,7 @@ $options = rules::audience_options($scope);
 $table = new html_table();
 $table->attributes['class'] = 'table cport-table';
 $table->head = [
-    get_string('rule_course', 'local_clientportal'),
+    get_string('rule_required', 'local_clientportal'),
     get_string('rule_audience', 'local_clientportal'),
     get_string('rule_when', 'local_clientportal'),
     get_string('rule_recur', 'local_clientportal'),
@@ -178,7 +193,7 @@ foreach ($all as $rule) {
                 $link('disable', get_string('rule_disable', 'local_clientportal'), 'btn-outline-secondary')
             : $link('enable', get_string('rule_enable', 'local_clientportal'), 'btn-outline-secondary')) . ' ' .
         $link('delete', get_string('delete'), 'btn-outline-danger', false);
-    $name = format_string($rule->coursename) . ($rule->enabled ? '' : ' ' .
+    $name = items::badge($rule->itemtype) . ' ' . s($rule->coursename) . ($rule->enabled ? '' : ' ' .
         html_writer::span(get_string('rule_off', 'local_clientportal'), 'badge bg-secondary'));
     $table->data[] = [
         $name,

@@ -28,13 +28,14 @@ namespace local_clientportal;
  */
 class help {
     /** @var string[] Chapter keys in order. */
-    const CHAPTERS = [
-        'start', 'dashboard', 'learners', 'groups', 'reports', 'certificates', 'onboarding', 'compliance', 'pathways',
+    public const CHAPTERS = [
+        'start', 'dashboard', 'learners', 'groups', 'reports', 'certificates', 'onboarding', 'compliance', 'procedures',
+        'tickets', 'pathways',
         'coursebuilder', 'marking', 'team', 'privacy',
     ];
 
     /** @var array Guides keyed by id, in order. */
-    const GUIDES = [
+    public const GUIDES = [
         'portal' => ['chapter' => 'start', 'shot' => 'm_dash', 'managers' => false, 'needs' => '',
             'pins' => [[2.3, 1.8, 24.2, 4.1], [2.2, 7.1, 42.8, 4.2]]],
         'dashboard' => ['chapter' => 'dashboard', 'shot' => 'm_dash', 'managers' => false, 'needs' => '',
@@ -82,6 +83,48 @@ class help {
             'pins' => [[89.9, 13, 8.3, 4.6], [1.9, 30.2, 96.2, 9.1], [80.8, 32.8, 6.3, 3.9]]],
         'ruleform' => ['chapter' => 'compliance', 'shot' => 'm_ruleform', 'managers' => true, 'needs' => '',
             'pins' => [[3.3, 24.9, 93.4, 14.8], [3.3, 39.3, 93.4, 31.1], [3.3, 70, 93.4, 28]]],
+        'procedures' => ['chapter' => 'procedures', 'shot' => 'm_procedures', 'managers' => false, 'needs' => 'procedures',
+            'pins' => [[86.1, 13.6, 11.6, 3.5], [2.4, 35.3, 25.2, 5.8], [54, 35.3, 15.3, 5.8], [69.3, 35.3, 28.3, 5.8]]],
+        'procadd' => ['chapter' => 'procedures', 'shot' => 'm_procform', 'managers' => true, 'needs' => 'procedures',
+            'pins' => [[2.8, 24.9, 94.3, 3.9], [2.8, 41, 94.3, 3.9], [2.8, 46.4, 94.3, 4.2], [2.8, 55.9, 94.3, 3.9]]],
+        'procpublish' => ['chapter' => 'procedures', 'shot' => 'm_procpublish', 'managers' => true, 'needs' => 'procedures',
+            'pins' => [[2.8, 27.9, 94.3, 3.9], [2.8, 33.2, 94.3, 8.3], [2.8, 43, 94.3, 3.9], [2.8, 48.4, 94.3, 45.1]]],
+        'procrule' => ['chapter' => 'procedures', 'shot' => 'm_procrule', 'managers' => true, 'needs' => 'procedures',
+            'pins' => [[2.8, 31.7, 94.3, 3.9], [2.8, 37.1, 94.3, 3.9], [2.8, 42.4, 94.3, 3.9], [2.8, 57.9, 94.3, 3.9]]],
+        'procreport' => ['chapter' => 'procedures', 'shot' => 'm_procreport', 'managers' => false, 'needs' => 'procedures',
+            'pins' => [[2.3, 27.1, 95.4, 10.5], [20.2, 51.8, 18.2, 4.3], [49.7, 51.8, 28.2, 4.3], [89.3, 13.6, 8.4, 3.5],
+                [41.8, 13.6, 14.5, 3.5]]],
+        'procmatrix' => ['chapter' => 'procedures', 'shot' => 'm_procmatrix', 'managers' => false, 'needs' => 'procedures',
+            'pins' => [[2.4, 32.5, 95.2, 3.7], [2.4, 36.2, 95.2, 4.3], [89.4, 13.6, 8.3, 3.5]]],
+        'learnerread' => ['chapter' => 'procedures', 'shot' => 'l_readproc', 'managers' => false, 'needs' => 'procedures',
+            'pins' => [[22.8, 21.4, 70.8, 8.3], [24.1, 41.3, 68.2, 2.2], [24.1, 50.4, 9.7, 3.9]]],
+        'tickets' => ['chapter' => 'tickets', 'shot' => 'm_tickets', 'managers' => false, 'needs' => 'tickets',
+            'pins' => [[2.3, 24.2, 95.4, 3.3], [2.3, 28.9, 95.4, 10.5], [65.5, 49.1, 14.5, 4.8], [87.6, 13.6, 10.1, 3.5],
+                [63.4, 13.6, 14.6, 3.5]]],
+        'tickettypes' => ['chapter' => 'tickets', 'shot' => 'm_tickettypes', 'managers' => true, 'needs' => 'tickets',
+            'pins' => [[2.3, 31.9, 95.4, 37.3], [81.9, 41.6, 5.9, 2.9], [2.3, 70.8, 95.4, 27.7]]],
+        'ticketrule' => ['chapter' => 'tickets', 'shot' => 'm_ticketrule', 'managers' => true, 'needs' => 'tickets',
+            'pins' => [[2.8, 31.7, 94.3, 3.9], [2.8, 37.1, 94.3, 3.9], [2.8, 42.4, 94.3, 8.3], [2.8, 52.3, 94.3, 3.9]]],
+        'ticketcheck' => ['chapter' => 'tickets', 'shot' => 'm_verify', 'managers' => false, 'needs' => 'verify',
+            'pins' => [[1.5, 36.7, 48.5, 31.9], [50.9, 36.7, 46.7, 18.9], [52.8, 56.5, 20.2, 1.9], [50.9, 58.9, 4.8, 2.9],
+                [50.9, 62.5, 27.7, 2.9]]],
+        'ticketadd' => ['chapter' => 'tickets', 'shot' => 'm_ticketadd', 'managers' => false, 'needs' => 'addtickets',
+            'pins' => [[2.8, 11.1, 94.3, 8.3], [2.8, 20.9, 94.3, 3.9], [2.8, 37.3, 94.3, 4.2], [2.8, 43, 94.3, 30]]],
+        'ticketexpiry' => ['chapter' => 'tickets', 'shot' => 'm_calendar', 'managers' => false, 'needs' => 'tickets',
+            'pins' => [[2.3, 28.1, 95.4, 3.9], [2.3, 31.9, 95.4, 16.9]]],
+        'ticketblock' => ['chapter' => 'tickets', 'shot' => 'm_typeform', 'managers' => true, 'needs' => 'tickets',
+            'pins' => [[2.8, 24.3, 94.3, 3.9], [2.8, 29.6, 94.3, 3.9], [2.8, 35, 94.3, 8.5], [2.8, 45, 94.3, 3.9],
+                [2.8, 50.3, 94.3, 8.5]]],
+        'ticketmissing' => ['chapter' => 'tickets', 'shot' => 'm_missing', 'managers' => false, 'needs' => 'tickets',
+            'pins' => [[48.9, 38.7, 20.3, 4.8], [83.5, 38.7, 14.1, 4.8]]],
+        'learnertickets' => ['chapter' => 'tickets', 'shot' => 'l_mytickets', 'managers' => false, 'needs' => 'tickets',
+            'pins' => [[45.2, 21.9, 32.2, 8.4], [88.7, 21.9, 8.3, 8.4], [22.8, 43.7, 74.2, 3.9]]],
+        'learnerupload' => ['chapter' => 'tickets', 'shot' => 'l_upload', 'managers' => false, 'needs' => 'tickets',
+            'pins' => [[22.8, 11.1, 74.2, 6.4], [22.8, 43.8, 74.2, 27.8]]],
+        'verifiers' => ['chapter' => 'tickets', 'shot' => 'm_team25', 'managers' => true, 'needs' => 'tickets',
+            'pins' => [[79.5, 22.5, 15, 3.7]]],
+        'csettings' => ['chapter' => 'compliance', 'shot' => 'm_csettings', 'managers' => true, 'needs' => '',
+            'pins' => [[2.8, 34.8, 94.3, 3.9], [2.8, 45.6, 94.3, 6.1], [2.8, 63.2, 94.3, 3.9], [2.8, 68.6, 94.3, 3.9]]],
         'compliance' => ['chapter' => 'compliance', 'shot' => 'm_compliance', 'managers' => false, 'needs' => 'matrix',
             'pins' => [[1.8, 23.4, 96.3, 11.7], [3.3, 37.3, 56.1, 4.6], [1.9, 42, 96.2, 6], [89.2, 13, 8.9, 4.6]]],
         'pathways' => ['chapter' => 'pathways', 'shot' => 'm_pathways', 'managers' => false, 'needs' => 'pathways',
@@ -150,6 +193,10 @@ class help {
             'pathways' => integration\pathways::available(),
             'any' => integration\matrix::available() || integration\pathways::available(),
             'addlearners' => $scope->support || newlearner::can_add($scope),
+            'procedures' => clientsettings::procedures($scope->client),
+            'tickets' => clientsettings::tickets($scope->client),
+            'verify' => clientsettings::tickets($scope->client) && ($scope->support || $scope->can_verify()),
+            'addtickets' => clientsettings::tickets($scope->client) && ($scope->support || $scope->can_add_tickets()),
             default => true,
         };
     }

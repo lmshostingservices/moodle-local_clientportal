@@ -69,7 +69,7 @@ if ($download === 'csv') {
     $csv = new csv_export_writer();
     $csv->set_filename(clean_filename(format_string($scope->client->name) . '-required-training-' . date('Y-m-d')));
     $csv->add_data([get_string('learner', 'local_clientportal'), get_string('email'),
-        get_string('rule_course', 'local_clientportal'), get_string('due_cycle', 'local_clientportal'),
+        get_string('rule_required', 'local_clientportal'), get_string('due_cycle', 'local_clientportal'),
         get_string('due_assigned', 'local_clientportal'), get_string('due_date', 'local_clientportal'),
         get_string('status', 'local_clientportal'), get_string('due_completed', 'local_clientportal'),
         get_string('grade'), get_string('due_next', 'local_clientportal')]);
@@ -152,7 +152,7 @@ foreach (view::STATUSES as $s) {
     $statusoptions[$s] = get_string('due_' . $s, 'local_clientportal');
 }
 echo ui::filters($scope, $pageurl, $groupid, [
-    'rule' => [$ruleoptions, $ruleid, get_string('rule_course', 'local_clientportal')],
+    'rule' => [$ruleoptions, $ruleid, get_string('rule_required', 'local_clientportal')],
     'status' => [$statusoptions, $status, get_string('status', 'local_clientportal')],
 ]);
 
@@ -165,7 +165,7 @@ $table = new html_table();
 $table->attributes['class'] = 'table cport-table';
 $table->head = [
     get_string('learner', 'local_clientportal'),
-    get_string('rule_course', 'local_clientportal'),
+    get_string('rule_required', 'local_clientportal'),
     get_string('due_date', 'local_clientportal'),
     get_string('status', 'local_clientportal'),
     get_string('due_completed', 'local_clientportal'),
@@ -189,7 +189,7 @@ foreach ($rows as $r) {
     ) : '';
     $table->data[] = [
         html_writer::link($scope->url('/local/clientportal/learner.php', ['id' => $r->userid]), fullname($r)),
-        format_string($r->coursename) . $cycle,
+        \local_clientportal\compliance\items::badge($r->itemtype) . ' ' . s($r->coursename) . $cycle,
         $r->state === 'completed' ? '–' : ui::date((int)$r->timedue),
         view::chip($r),
         $done,

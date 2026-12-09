@@ -1530,3 +1530,59 @@ body.local-clientportal .cport-form .mform .ftoggler h3 {
         display: none;
     }
 }
+
+/* 2.5: what a rule requires (course, procedure, licence or ticket). */
+.cport-type {
+    display: inline-block;
+    padding: 1px 7px;
+    margin-right: 4px;
+    border-radius: 999px;
+    font-size: .68rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    vertical-align: 1px;
+    white-space: nowrap;
+}
+.cport-type-course {
+    background: #eef4ff;
+    color: #3538cd;
+}
+.cport-type-procedure {
+    background: #f4f3ff;
+    color: #5925dc;
+}
+.cport-type-ticket {
+    background: #fef6ee;
+    color: #b93815;
+}
+
+/* 2.5: licence and ticket proof. */
+.cport-thumb {
+    border: 1px solid #e4e7ec;
+    border-radius: 6px;
+    object-fit: cover;
+    background: #fff;
+}
+.cport-check {
+    max-width: 360px;
+}
+.cport-ticketnav .btn {
+    margin-bottom: 4px;
+}
+.cport-statlink {
+    color: inherit;
+    text-decoration: none;
+}
+.cport-statlink:hover .cport-stat {
+    border-color: #98a2b3;
+}
+.cport-read {
+    max-width: 920px;
+}
+.cport-proc-content {
+    line-height: 1.6;
+}
+.cport-ack .form-check-label {
+    font-weight: 600;
+}
