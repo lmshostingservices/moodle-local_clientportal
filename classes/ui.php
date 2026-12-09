@@ -71,6 +71,9 @@ class ui {
                 $nav['team'] = ['/local/clientportal/team.php', get_string('nav_team', 'local_clientportal')];
             }
         }
+        if ($scope->is_trainer() && clientsettings::tickets($scope->client) && $scope->can_verify()) {
+            $nav['compliance'] = ['/local/clientportal/tickets.php', get_string('tkt_nav_verify', 'local_clientportal')];
+        }
         $nav['help'] = ['/local/clientportal/help.php', get_string('nav_help', 'local_clientportal')];
         $items = [];
         foreach ($nav as $key => [$path, $label]) {

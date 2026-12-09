@@ -2,6 +2,39 @@
 
 All notable changes to the Client portal (local_clientportal) are listed here.
 
+## [v2.5.0] - 2026-12-10
+
+### Added
+- **Procedures** (*Compliance > Procedures*). Staff read a procedure and tick "I have read and understood this procedure and will follow it".
+  - A library of procedures with a code, owner, category and review date (the owner is reminded on that date).
+  - Content as a file (PDF, Word, images), written in the editor, or both.
+  - Versions: a **major** change asks everyone to read and acknowledge it again; a **minor** change (typo, formatting) keeps their acknowledgements. People reading it again see "What changed".
+  - Optional minimum time on the page and "must open the file first" before the tick box works.
+  - Every acknowledgement records who, when, which version, time on the page, whether the file was opened and the IP address. Acknowledgements can't be edited or deleted in the portal, and "Log in as" can't acknowledge for someone.
+  - Reports: who has read each procedure (with "needs to read the new version"), a people-by-procedure matrix, CSV and PDF.
+  - Site staff can share a procedure with every client.
+- **Licences and tickets** (*Compliance > Licences and tickets*): working at heights, confined space, high risk work licences and any other ticket or card.
+  - Ticket types per client, with the details to ask for, licence classes, usual validity, expiry reminders and checking. A ready-made Australian list (Working at Heights, Confined Space Entry, High Risk Work Licence with its classes, White Card, First Aid, CPR, Gas Test Atmospheres, EWP, Forklift, Driver's licence) is ready to use with one click.
+  - Learners upload a photo of the front and back (or a PDF) from *My licences and tickets*; client staff can add one for them. Photos are scaled to 2000 px and their EXIF data (including location) is removed.
+  - Checking: a verifier compares the photo with the details and accepts or rejects it with a reason; "checked against the regulator's register" can be recorded. Nobody checks their own. Or self-declared, labelled as such.
+  - Expiry reminders (default 90, 60, 30, 7 and 0 days), weekly while expired, and a managers' summary when tickets expire. Renewing replaces the old ticket and keeps the history.
+  - When a ticket expires: a warning on the learner's dashboard, or (per ticket type) client-owned enrolments in chosen courses are suspended until a renewed ticket counts. Refresher courses are never blocked, and access comes back by itself.
+  - Reports: who holds what, a to-check queue, a 12-month expiry calendar, who is missing a ticket, CSV, and an evidence pack (ZIP of the proof with a PDF summary) per person or ticket type.
+  - A valid ticket can meet a Training Matrix competency (Training Matrix 1.3.0).
+- Rules can now require a **procedure** or a **licence or ticket** as well as a course, for everyone, a group, a department or a position, with the same due dates, reminders, manager summaries, "Run now" and Due training page.
+- *Compliance > Settings*: each client's own procedure and ticket settings, over the site defaults in *Client portal > Settings > Procedures, licences and tickets*.
+- Team page: "Checks tickets" marks a representative or trainer as a verifier.
+- Learner dashboard: procedures and tickets due appear in "Training you need to complete", and expired tickets show a warning. With the Premium SaaS theme 1.7.3, *My procedures* and *My licences and tickets* are in the left menu.
+- Dashboard cards: procedures overdue, tickets expiring in 30 days and tickets waiting to be checked.
+- New messages (each can be email and notification): Procedures, Licences and tickets, and the verifiers' daily list of tickets to check.
+- Daily tasks: licence and ticket expiry, and procedure review reminders.
+- Help centre: 19 new guides with screenshots (procedures, licences and tickets, and what learners see).
+
+### Upgrade notes
+- Existing rules keep working unchanged: they become course rules. The upgrade adds the new tables and the shared starter ticket types (switched off for each client until used).
+- Pairs with Training Matrix 1.3.0 (tickets meeting competencies) and Premium SaaS theme 1.7.3 (left menu items). Both are optional.
+- Privacy: acknowledgements and tickets (with their photos) are exported and deleted with a person's data.
+
 ## [v2.4.2] - 2026-12-07
 
 ### Fixed

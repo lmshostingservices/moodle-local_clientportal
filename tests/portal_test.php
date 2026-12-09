@@ -195,7 +195,11 @@ final class portal_test extends \advanced_testcase {
         $rep = help::guides(new scope($client, manager::ROLE_REP));
         $this->assertArrayHasKey('team', $mgr);
         $this->assertArrayNotHasKey('team', $rep);
-        $this->assertCount(count(array_filter($mgr, fn($g) => !$g['managers'])), $rep);
+        // Representatives see every guide not just for managers, except checking tickets unless the client allows it.
+        $this->assertCount(count(array_filter($mgr, fn($g) => !$g['managers'])) - 1, $rep);
+        $this->assertArrayNotHasKey('ticketcheck', $rep);
+        clientsettings::save($client, ['repscanverify' => 1]);
+        $this->assertArrayHasKey('ticketcheck', help::guides(new scope($client, manager::ROLE_REP)));
         $this->assertArrayNotHasKey('onboarding', $rep);
         $sm = get_string_manager();
         foreach (help::GUIDES as $id => $guide) {

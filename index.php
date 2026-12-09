@@ -209,13 +209,77 @@ if ($hasmatrix || $haspathways) {
     echo html_writer::end_div();
 }
 
+// Procedures and licences: overdue reads, tickets expiring in 30 days and tickets waiting to be checked.
+$procon = \local_clientportal\clientsettings::procedures($scope->client);
+$tickon = \local_clientportal\clientsettings::tickets($scope->client);
+if ($procon || $tickon) {
+    $cards = '';
+    if ($procon) {
+        $procrows = \local_clientportal\compliance\view::rows($scope, ['itemtype' => 'procedure', 'groupid' => $groupid]);
+        if ($procrows) {
+            $overdue = count(array_filter($procrows, fn($r) => $r->state === 'overdue'));
+            $cards .= html_writer::link(
+                $scope->url('/local/clientportal/compliancedue.php', ['status' => 'overdue']),
+                ui::stat(
+                    get_string('dash_procoverdue', 'local_clientportal'),
+                    $overdue,
+                    get_string(
+                        'dash_procoverdue_sub',
+                        'local_clientportal',
+                        count($procrows)
+                    ),
+                    $overdue ? 'warn' : 'good'
+                ),
+                ['class' => 'cport-statlink']
+            );
+        }
+    }
+    if ($tickon && \local_clientportal\tickets\types::for_client($scope)) {
+        $held = \local_clientportal\tickets\tickets::list($scope, ['groupid' => $groupid]);
+        $expiring = count(array_filter($held, fn($x) => $x->tstate === 'expiring'));
+        $expired = count(array_filter($held, fn($x) => $x->tstate === 'expired'));
+        $pending = count(array_filter($held, fn($x) => $x->tstate === 'pending'));
+        $cards .= html_writer::link(
+            $scope->url('/local/clientportal/tickets.php', ['state' => 'expiring']),
+            ui::stat(
+                get_string('dash_tktexpiring', 'local_clientportal'),
+                $expiring,
+                get_string(
+                    'dash_tktexpiring_sub',
+                    'local_clientportal',
+                    $expired
+                ),
+                $expiring || $expired ? 'warn' : 'good'
+            ),
+            ['class' => 'cport-statlink']
+        );
+        $cards .= html_writer::link(
+            $scope->url('/local/clientportal/tickets.php', ['view' => $scope->can_verify() ? 'verify'
+            : 'report', 'state' => $scope->can_verify() ? '' : 'pending']),
+            ui::stat(
+                get_string('dash_tktpending', 'local_clientportal'),
+                $pending,
+                get_string(
+                    'dash_tktpending_sub',
+                    'local_clientportal'
+                ),
+                $pending ? 'accent' : 'neutral'
+            ),
+            ['class' => 'cport-statlink']
+        );
+    }
+    if ($cards !== '') {
+        echo html_writer::div($cards, 'cport-stats');
+    }
+}
+
 // Required training: who is overdue or due soon.
 if (\local_clientportal\compliance\rules::all($scope)) {
     $due = \local_clientportal\compliance\view::rows($scope, ['groupid' => $groupid]);
     $late = array_values(array_filter($due, fn($r) => in_array($r->state, ['overdue', 'duesoon'], true)));
     $t = new html_table();
     $t->attributes['class'] = 'table cport-table';
-    $t->head = [get_string('learner', 'local_clientportal'), get_string('rule_course', 'local_clientportal'),
+    $t->head = [get_string('learner', 'local_clientportal'), get_string('rule_required', 'local_clientportal'),
         get_string('due_date', 'local_clientportal'), get_string('status', 'local_clientportal')];
     foreach (array_slice($late, 0, 8) as $r) {
         $t->data[] = [
@@ -224,7 +288,7 @@ if (\local_clientportal\compliance\rules::all($scope)) {
                 fullname($r),
                 ['class' => 'cport-name']
             ),
-            format_string($r->coursename),
+            \local_clientportal\compliance\items::badge($r->itemtype) . ' ' . s($r->coursename),
             ui::date((int)$r->timedue),
             \local_clientportal\compliance\view::chip($r),
         ];

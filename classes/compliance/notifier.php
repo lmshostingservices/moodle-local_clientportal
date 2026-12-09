@@ -37,7 +37,7 @@ class notifier {
      * @param scope $scope
      * @param stdClass $rule
      * @param stdClass $row the cycle
-     * @param string $kind assigned, renew, reminder, today or overdue
+     * @param string $kind assigned, renew, reminder, today, overdue or newversion (procedures)
      * @param int $now
      * @return bool sent
      */
@@ -46,12 +46,13 @@ class notifier {
         if (!$user || $user->deleted || $user->suspended) {
             return false;
         }
-        $url = new moodle_url('/course/view.php', ['id' => $row->courseid]);
+        $type = items::key($row)[0];
+        $url = items::url($row);
         $days = (int)ceil(((int)$row->timedue - $now) / DAYSECS);
         $a = (object)[
             'client' => format_string($scope->client->name),
             'name' => $user->firstname,
-            'course' => rules::course_name((int)$row->courseid),
+            'course' => items::name($row),
             'due' => userdate(
                 (int)$row->timedue,
                 get_string('strftimedate', 'langconfig'),
@@ -60,16 +61,29 @@ class notifier {
             'days' => max(0, $days),
             'url' => $url->out(false),
         ];
-        $key = $kind === 'reminder' && $days === 1 ? 'reminder1' : $kind;
-        $subject = get_string('msg_' . $key . '_subject', 'local_clientportal', $a);
-        $body = get_string('msg_' . $key . '_body', 'local_clientportal', $a);
+        $key = items::msg_prefix($type) . ($kind === 'reminder' && $days === 1 ? 'reminder1' : $kind);
+        $subject = get_string($key . '_subject', 'local_clientportal', $a);
+        $body = get_string($key . '_body', 'local_clientportal', $a);
         $extra = trim((string)$rule->message);
         $text = $body . ($extra !== '' ? "\n\n" . $extra : '') . "\n\n" .
-            get_string('msg_open', 'local_clientportal', $a);
+            get_string(items::msg_prefix($type) . 'open', 'local_clientportal', $a);
         $html = \html_writer::tag('p', s($body)) .
             ($extra !== '' ? \html_writer::tag('p', nl2br(s($extra))) : '') .
-            \html_writer::tag('p', \html_writer::link($url, get_string('msg_button', 'local_clientportal', $a)));
-        return self::send($scope, $user, $subject, $text, $html, $url, (int)$row->courseid);
+            \html_writer::tag('p', \html_writer::link($url, get_string(
+                items::msg_prefix($type) . 'button',
+                'local_clientportal',
+                $a
+            )));
+        return self::send(
+            $scope,
+            $user,
+            $subject,
+            $text,
+            $html,
+            $url,
+            $type === 'course' ? (int)$row->courseid : 0,
+            items::provider($type)
+        );
     }
 
     /**
@@ -96,7 +110,8 @@ class notifier {
                 $bymanager[(int)$m][] = $row;
             }
         }
-        $course = rules::course_name((int)$rule->courseid);
+        $course = items::name($rule);
+        $type = items::key($rule)[0];
         $url = new moodle_url('/local/clientportal/compliancedue.php', ['rule' => $rule->id, 'status' => 'overdue']);
         $told = 0;
         foreach ($bymanager as $managerid => $list) {
@@ -125,13 +140,14 @@ class notifier {
             $a = (object)['client' => format_string($scope->client->name), 'name' => $manager->firstname,
                 'course' => $course, 'count' => count($lines), 'url' => $url->out(false)];
             $one = count($lines) === 1 ? '1' : '';
-            $subject = get_string('msg_manager_subject' . $one, 'local_clientportal', $a);
-            $intro = get_string('msg_manager_body' . $one, 'local_clientportal', $a);
+            $prefix = items::msg_prefix($type);
+            $subject = get_string($prefix . 'manager_subject' . $one, 'local_clientportal', $a);
+            $intro = get_string($prefix . 'manager_body' . $one, 'local_clientportal', $a);
             $text = $intro . "\n\n- " . implode("\n- ", $lines) . "\n\n" . get_string('msg_manager_open', 'local_clientportal', $a);
             $html = \html_writer::tag('p', s($intro)) .
                 \html_writer::alist(array_map('s', $lines)) .
                 \html_writer::tag('p', \html_writer::link($url, get_string('msg_manager_button', 'local_clientportal')));
-            if (self::send($scope, $manager, $subject, $text, $html, $url, 0)) {
+            if (self::send($scope, $manager, $subject, $text, $html, $url, 0, items::provider($type))) {
                 $told++;
             }
         }
@@ -148,23 +164,25 @@ class notifier {
      * @param string $html
      * @param moodle_url $url
      * @param int $courseid
+     * @param string $provider message provider: compliance, procedures, tickets or ticketverify
      * @return bool
      */
-    protected static function send(
+    public static function send(
         scope $scope,
         stdClass $to,
         string $subject,
         string $text,
         string $html,
         moodle_url $url,
-        int $courseid
+        int $courseid,
+        string $provider = 'compliance'
     ): bool {
         $from = clone \core_user::get_noreply_user();
         $from->firstname = format_string($scope->client->name);
         $from->lastname = '';
         $message = new \core\message\message();
         $message->component = 'local_clientportal';
-        $message->name = 'compliance';
+        $message->name = $provider;
         $message->userfrom = $from;
         $message->userto = $to;
         $message->subject = $subject;

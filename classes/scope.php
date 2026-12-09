@@ -84,6 +84,64 @@ class scope {
     }
 
     /**
+     * Is this a client representative?
+     *
+     * @return bool
+     */
+    public function is_rep(): bool {
+        return $this->role === manager::ROLE_REP;
+    }
+
+    /**
+     * Can this person check and verify licences and tickets? Client managers, staff marked as verifiers, and
+     * representatives when the client allows it.
+     *
+     * @return bool
+     */
+    public function can_verify(): bool {
+        global $DB, $USER;
+        if ($this->is_manager()) {
+            return true;
+        }
+        if ($this->is_rep() && clientsettings::get($this->client, 'repscanverify')) {
+            return true;
+        }
+        return !$this->support && (bool)$DB->get_field(
+            'local_clientportal_member',
+            'verifier',
+            ['clientid' => $this->id(), 'userid' => $USER->id]
+        );
+    }
+
+    /**
+     * Can this person add a licence or ticket for a learner?
+     *
+     * @return bool
+     */
+    public function can_add_tickets(): bool {
+        return $this->is_manager() || ($this->is_rep() && clientsettings::get($this->client, 'repscanaddtickets'));
+    }
+
+    /**
+     * Clients the user is a learner of (in the client's cohort and not its staff).
+     *
+     * @param int $userid
+     * @return stdClass[] client records
+     */
+    public static function learner_clients(int $userid): array {
+        global $DB;
+        return $DB->get_records_sql(
+            "SELECT c.*
+               FROM {local_clientportal_client} c
+               JOIN {cohort_members} cm ON cm.cohortid = c.cohortid AND cm.userid = :userid
+              WHERE c.active = 1
+                AND NOT EXISTS (SELECT 1 FROM {local_clientportal_member} m WHERE m.clientid = c.id AND m.userid = :userid2)
+           ORDER BY c.name",
+            ['userid' => $userid, 'userid2' => $userid]
+        );
+    }
+
+    /**
      * Client id.
      *
      * @return int
@@ -167,7 +225,8 @@ class scope {
         // Trainers only see their courses, marking and help.
         if ($scope->is_trainer()) {
             $page = basename($url->get_path());
-            if (!in_array($page, ['courses.php', 'coursemanage.php', 'marking.php', 'help.php'], true)) {
+            $verifierpage = $page === 'tickets.php' && $scope->can_verify();
+            if (!$verifierpage && !in_array($page, ['courses.php', 'coursemanage.php', 'marking.php', 'help.php'], true)) {
                 redirect(new moodle_url('/local/clientportal/courses.php'));
             }
         }

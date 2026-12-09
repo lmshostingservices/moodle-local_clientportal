@@ -38,6 +38,7 @@ $perpage = 50;
 $teamurl = $scope->url('/local/clientportal/team.php');
 $canteachers = courses::has($scope->client, courses::FEATURE_TEACHERS);
 $canassessors = courses::has($scope->client, courses::FEATURE_ASSESSORS);
+$canverifiers = \local_clientportal\clientsettings::tickets($scope->client);
 $action = optional_param('action', '', PARAM_ALPHA);
 if ($action && confirm_sesskey() && !$scope->support) {
     if ($action === 'addtrainer' && $canteachers) {
@@ -65,6 +66,10 @@ if ($action && confirm_sesskey() && !$scope->support) {
         manager::set_assessor($scope->id(), $userid, optional_param('on', 0, PARAM_BOOL));
         redirect($teamurl, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
     }
+    if ($member && $action === 'verifier' && $canverifiers) {
+        manager::set_verifier($scope->id(), $userid, optional_param('on', 0, PARAM_BOOL));
+        redirect($teamurl, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
+    }
     if ($member && $action === 'removetrainer' && $member->role === manager::ROLE_TRAINER) {
         manager::remove_member($scope->id(), $userid);
         redirect($teamurl, get_string('staffremoved', 'local_clientportal'), null, \core\output\notification::NOTIFY_SUCCESS);
@@ -82,6 +87,9 @@ $table->head = [get_string('name'), get_string('email'), get_string('role', 'loc
     get_string('lastlogin', 'local_clientportal')];
 if ($canassessors) {
     $table->head[] = get_string('assessor', 'local_clientportal');
+}
+if ($canverifiers) {
+    $table->head[] = get_string('verifier', 'local_clientportal');
 }
 $table->head[] = '';
 
@@ -112,6 +120,18 @@ foreach ($members as $m) {
             $m->assessor ? get_string('assessor_on', 'local_clientportal') : get_string('assessor_off', 'local_clientportal'),
             'btn btn-sm ' . ($m->assessor ? 'btn-primary' : 'btn-outline-secondary')
         );
+    }
+    if ($canverifiers) {
+        if ($m->role === manager::ROLE_MANAGER) {
+            $row[] = html_writer::span(get_string('verifier_always', 'local_clientportal'), 'text-muted small');
+        } else {
+            $row[] = $scope->support ? ($m->verifier ? get_string('yes') : get_string('no')) : local_clientportal_team_button(
+                $teamurl,
+                ['action' => 'verifier', 'user' => $m->id, 'on' => $m->verifier ? 0 : 1],
+                $m->verifier ? get_string('verifier_on', 'local_clientportal') : get_string('verifier_off', 'local_clientportal'),
+                'btn btn-sm ' . ($m->verifier ? 'btn-primary' : 'btn-outline-secondary')
+            );
+        }
     }
     $row[] = $m->role === manager::ROLE_TRAINER && !$scope->support ? local_clientportal_team_button(
         $teamurl,

@@ -144,7 +144,10 @@ if (!$courseid) {
                 : get_string('due_by', 'local_clientportal', userdate((int)$r->timedue, $fmt));
             $list .= html_writer::tag(
                 'li',
-                html_writer::span(s(format_string($r->coursename)), 'cport-comp-name') .
+                html_writer::span(
+                    \local_clientportal\compliance\items::badge($r->itemtype) . ' ' . s($r->coursename),
+                    'cport-comp-name'
+                ) .
                 html_writer::span(s($when), 'cport-muted') . \local_clientportal\compliance\view::chip($r)
             );
         }
@@ -157,6 +160,85 @@ if (!$courseid) {
                 ['class' => 'btn btn-sm btn-outline-secondary']
             )
         );
+    }
+}
+
+if (!$courseid && \local_clientportal\clientsettings::procedures($scope->client)) {
+    // Procedures: the version this person acknowledged and when.
+    $procs = \local_clientportal\procedures\library::for_learner($scope->id(), $userid);
+    if ($procs) {
+        $list = '';
+        foreach ($procs as $r) {
+            $r->state = \local_clientportal\compliance\view::state($r, time());
+            $ack = \local_clientportal\procedures\library::last_ack((int)$r->itemid, $userid);
+            $when = $ack ? get_string('proc_ackline', 'local_clientportal', (object)['version' => s($ack->version),
+                'date' => userdate((int)$ack->timeacknowledged, get_string('strftimedatetime', 'langconfig'))])
+                : get_string('proc_notyet', 'local_clientportal');
+            $chip = $r->state === 'completed' ? html_writer::span(
+                get_string('ackstate_acknowledged', 'local_clientportal'),
+                'cport-chip cport-chip-completed'
+            ) : \local_clientportal\compliance\view::chip($r);
+            $list .= html_writer::tag('li', html_writer::link($scope->url(
+                '/local/clientportal/procedures.php',
+                ['action' => 'view', 'id' => $r->itemid]
+            ), s(format_string($r->title)), ['class' => 'cport-comp-name']) .
+                html_writer::span(s($when), 'cport-muted') . $chip);
+        }
+        echo ui::card(
+            get_string('ctab_procedures', 'local_clientportal'),
+            html_writer::div(html_writer::tag('ul', $list, ['class' => 'cport-complist']), 'cport-pad')
+        );
+    }
+}
+if (!$courseid && \local_clientportal\clientsettings::tickets($scope->client)) {
+    // Licences and tickets, with thumbnails of the proof.
+    $held = \local_clientportal\tickets\tickets::list($scope, ['userid' => $userid]);
+    $list = '';
+    foreach ($held as $t) {
+        $thumbs = '';
+        foreach (\local_clientportal\tickets\tickets::files((int)$t->id) as $f) {
+            if ($f->is_valid_image()) {
+                $furl = moodle_url::make_pluginfile_url(
+                    $f->get_contextid(),
+                    'local_clientportal',
+                    'ticketproof',
+                    $f->get_itemid(),
+                    $f->get_filepath(),
+                    $f->get_filename(),
+                    false
+                );
+                $thumbs .= html_writer::empty_tag('img', ['src' => $furl, 'alt' => '', 'class' => 'cport-thumb me-1',
+                    'style' => 'max-width:48px;max-height:48px']);
+            }
+        }
+        $when = $t->expirydate ? get_string('tkt_expireson', 'local_clientportal', userdate(
+            (int)$t->expirydate,
+            get_string('strftimedate', 'langconfig')
+        )) : get_string('tkt_noexpiry', 'local_clientportal');
+        $list .= html_writer::tag('li', html_writer::link($scope->url('/local/clientportal/tickets.php', ['action' => 'ticket',
+            'id' => $t->id]), $thumbs . s(format_string($t->typename)), ['class' => 'cport-comp-name']) .
+            html_writer::span(s($when), 'cport-muted') . \local_clientportal\tickets\tickets::chip($t));
+    }
+    $tbuttons = ($scope->can_add_tickets() ? html_writer::link(
+        $scope->url(
+            '/local/clientportal/tickets.php',
+            ['action' => 'add', 'user' => $userid]
+        ),
+        get_string('tkt_addone', 'local_clientportal'),
+        ['class' => 'btn btn-sm btn-outline-primary']
+    ) . ' ' : '') .
+        ($held ? html_writer::link(
+            $scope->url('/local/clientportal/tickets.php', ['action' => 'evidence', 'user' => $userid,
+            'sesskey' => sesskey()]),
+            get_string('ev_download', 'local_clientportal'),
+            ['class' => 'btn btn-sm btn-outline-secondary']
+        ) : '');
+    if ($held || $scope->can_add_tickets()) {
+        echo ui::card(get_string('ctab_tickets', 'local_clientportal'), html_writer::div($list
+            ? html_writer::tag('ul', $list, ['class' => 'cport-complist']) : ui::empty(get_string(
+                'tkt_nonefor',
+                'local_clientportal'
+            )), 'cport-pad'), $tbuttons);
     }
 }
 

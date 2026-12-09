@@ -30,16 +30,16 @@ use stdClass;
  */
 class view {
     /** @var int days ahead that count as "due soon" */
-    const SOON = 14;
+    public const SOON = 14;
 
     /** @var string[] statuses shown */
-    const STATUSES = ['overdue', 'duesoon', 'ontrack', 'completed'];
+    public const STATUSES = ['overdue', 'duesoon', 'ontrack', 'completed'];
 
     /**
      * Latest cycle of each learner under each rule of a client.
      *
      * @param scope $scope
-     * @param array $filters ruleid, groupid, userid, status
+     * @param array $filters ruleid, groupid, userid, status, itemtype, itemid
      * @return stdClass[]
      */
     public static function rows(scope $scope, array $filters = []): array {
@@ -51,6 +51,14 @@ class view {
             $extra .= ' AND d.ruleid = :ruleid';
             $params['ruleid'] = (int)$filters['ruleid'];
         }
+        if (!empty($filters['itemtype'])) {
+            $extra .= ' AND d.itemtype = :itemtype';
+            $params['itemtype'] = (string)$filters['itemtype'];
+        }
+        if (!empty($filters['itemid'])) {
+            $extra .= ' AND d.itemid = :itemid';
+            $params['itemid'] = (int)$filters['itemid'];
+        }
         if (!empty($filters['userid'])) {
             $extra .= ' AND d.userid = :userid';
             $params['userid'] = (int)$filters['userid'];
@@ -61,13 +69,14 @@ class view {
         }
         $names = \core_user\fields::for_name()->get_sql('u', false, '', '', false);
         $rows = $DB->get_records_sql(
-            "SELECT d.*, c.fullname AS coursename, u.email, {$names->selects}
+            "SELECT d.*, u.email, {$names->selects}
                FROM {local_clientportal_cdue} d
                JOIN {user} u ON u.id = d.userid
-               JOIN {course} c ON c.id = d.courseid
+          LEFT JOIN {course} c ON c.id = d.courseid
                JOIN {local_clientportal_crule} r ON r.id = d.ruleid
                $join
               WHERE $where AND d.clientid = :clientid AND d.status <> 'cancelled' $extra
+                AND (d.itemtype <> 'course' OR c.id IS NOT NULL)
                 AND NOT EXISTS (SELECT 1 FROM {local_clientportal_cdue} d2
                                  WHERE d2.ruleid = d.ruleid AND d2.userid = d.userid AND d2.cycle > d.cycle)
            ORDER BY d.timedue, u.lastname, u.firstname",
@@ -75,6 +84,7 @@ class view {
         );
         $now = time();
         foreach ($rows as $id => $row) {
+            $row->coursename = items::name($row);
             $row->state = self::state($row, $now);
             if (!empty($filters['status']) && $row->state !== $filters['status']) {
                 unset($rows[$id]);
@@ -129,7 +139,7 @@ class view {
      * Sub-navigation for the compliance pages.
      *
      * @param scope $scope
-     * @param string $active due, rules or matrix
+     * @param string $active due, rules, procedures, tickets, matrix or settings
      * @return string
      */
     public static function tabs(scope $scope, string $active): string {
@@ -137,8 +147,17 @@ class view {
         if ($scope->is_manager()) {
             $tabs['rules'] = ['/local/clientportal/compliancerules.php', get_string('ctab_rules', 'local_clientportal')];
         }
+        if (\local_clientportal\clientsettings::procedures($scope->client)) {
+            $tabs['procedures'] = ['/local/clientportal/procedures.php', get_string('ctab_procedures', 'local_clientportal')];
+        }
+        if (\local_clientportal\clientsettings::tickets($scope->client)) {
+            $tabs['tickets'] = ['/local/clientportal/tickets.php', get_string('ctab_tickets', 'local_clientportal')];
+        }
         if (matrix::available()) {
             $tabs['matrix'] = ['/local/clientportal/compliance.php', get_string('ctab_matrix', 'local_clientportal')];
+        }
+        if ($scope->is_manager()) {
+            $tabs['settings'] = ['/local/clientportal/compliancesettings.php', get_string('ctab_settings', 'local_clientportal')];
         }
         $out = '';
         foreach ($tabs as $key => [$path, $label]) {
@@ -160,11 +179,11 @@ class view {
     public static function mine(int $userid): array {
         global $DB;
         $rows = $DB->get_records_sql(
-            "SELECT d.id, d.courseid, d.timedue, d.status, c.fullname AS coursename
+            "SELECT d.id, d.clientid, d.courseid, d.itemtype, d.itemid, d.timedue, d.status
                FROM {local_clientportal_cdue} d
                JOIN {local_clientportal_crule} r ON r.id = d.ruleid AND r.enabled = 1
-               JOIN {course} c ON c.id = d.courseid
-              WHERE d.userid = :userid AND d.status = 'open'
+          LEFT JOIN {course} c ON c.id = d.courseid
+              WHERE d.userid = :userid AND d.status = 'open' AND (d.itemtype <> 'course' OR c.id IS NOT NULL)
            ORDER BY d.timedue",
             ['userid' => $userid],
             0,
@@ -172,6 +191,7 @@ class view {
         );
         $now = time();
         foreach ($rows as $row) {
+            $row->coursename = items::name($row);
             $row->state = self::state($row, $now);
         }
         return $rows;
@@ -195,8 +215,24 @@ class view {
         }
         try {
             $rows = self::mine((int)$USER->id);
+            $expired = \local_clientportal\tickets\expiry::warnings((int)$USER->id);
         } catch (\dml_exception $e) {
             return;
+        }
+        if ($expired) {
+            $list = '';
+            foreach ($expired as $t) {
+                $list .= html_writer::tag('li', html_writer::link(new \moodle_url(
+                    '/local/clientportal/mytickets.php',
+                    ['type' => $t->typeid, 'client' => $t->clientid]
+                ), s(format_string($t->typename))) . ' ' .
+                    html_writer::span(get_string('tstate_expired', 'local_clientportal') . ' ' . userdate(
+                        (int)$t->expirydate,
+                        get_string('strftimedate', 'langconfig')
+                    ), 'small'));
+            }
+            \core\notification::add(html_writer::tag('strong', get_string('tkt_expiredbanner', 'local_clientportal')) .
+                html_writer::tag('ul', $list, ['class' => 'list-unstyled mb-0 mt-1']), \core\output\notification::NOTIFY_ERROR);
         }
         if (!$rows) {
             return;
@@ -205,11 +241,8 @@ class view {
         $overdue = false;
         foreach ($rows as $row) {
             $overdue = $overdue || $row->state === 'overdue';
-            $link = html_writer::link(
-                new \moodle_url('/course/view.php', ['id' => $row->courseid]),
-                format_string($row->coursename, true, ['context' => \context_course::instance($row->courseid)])
-            );
-            $items .= html_writer::tag('li', $link . ' ' . self::chip($row) . ' ' .
+            $link = html_writer::link(items::url($row), s($row->coursename));
+            $items .= html_writer::tag('li', items::badge($row->itemtype) . ' ' . $link . ' ' . self::chip($row) . ' ' .
                 html_writer::span(get_string('due_by', 'local_clientportal', userdate(
                     (int)$row->timedue,
                     get_string('strftimedate', 'langconfig')
